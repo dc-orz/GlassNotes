@@ -123,7 +123,7 @@ struct NoteLibraryTests {
         let original = Note(text: "清单", placement: p)
         let size = CGSize(width: 320, height: 480)
         let moved = Placement(display: "main", x: 0.1, y: 0.2)
-        do {
+        try autoreleasepool {
             let library = try NoteLibrary(directory: folder) { [original] }
             try library.setFontSize(.standard, for: original.id)
             try library.resize(original.id, to: size, at: moved)

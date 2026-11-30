@@ -24,17 +24,12 @@ public enum LibraryError: LocalizedError {
     public private(set) var notes: [Note]
     public var onChange: (() -> Void)?
     private let file: URL
-    private let lock: FileHandle
+    private let lock: LibraryLock
 
     public init(directory: URL, initial: () -> [Note] = { [] }) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         file = directory.appendingPathComponent("notes.json")
-        // Only the app owns this lock. A launched helper must not keep it alive after the library closes.
-        let descriptor = open(
-            directory.appendingPathComponent("library.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else { throw POSIXError(.EACCES) }
-        lock = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw LibraryError.alreadyOpen }
+        lock = try LibraryLock(at: directory.appendingPathComponent("library.lock"))
         if FileManager.default.fileExists(atPath: file.path) {
             let data = try Data(contentsOf: file)
             struct Header: Decodable { let version: Int }
@@ -127,5 +122,27 @@ public enum LibraryError: LocalizedError {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(Document(notes: notes)).write(to: url, options: .atomic)
+    }
+}
+
+/// Own the lock for exactly the lifetime of the library, including failed initialization.
+private final class LibraryLock {
+    let descriptor: Int32
+
+    init(at url: URL) throws {
+        let fd = open(url.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            let code = errno
+            close(fd)
+            if code == EWOULDBLOCK { throw LibraryError.alreadyOpen }
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
+        descriptor = fd
+    }
+
+    deinit {
+        flock(descriptor, LOCK_UN)
+        close(descriptor)
     }
 }
