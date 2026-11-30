@@ -25,6 +25,17 @@ struct DesktopLayoutTests {
         }
     }
 
+    @Test func resizingPreservesTopLeftAndFitsTheAvailableScreen() {
+        let start = CGRect(x: -360, y: 242, width: 200, height: 200)
+        let minSize = CGSize(width: 160, height: 100)
+        let large = DesktopLayout.resized(start, to: screen.size, minimum: minSize, in: screen)
+        #expect(large == CGRect(x: -360, y: screen.minY, width: 360, height: 400))
+        let small = DesktopLayout.resized(large, to: .zero, minimum: minSize, in: screen)
+        #expect(small.size == minSize && small.minX == start.minX && small.maxY == start.maxY)
+        let tinyScreen = CGRect(x: -90, y: -80, width: 90, height: 80)
+        #expect(DesktopLayout.resized(tinyScreen, to: minSize, minimum: minSize, in: tinyScreen) == tinyScreen)
+    }
+
     @Test func invalidPositionAndOversizedNoteRemainReachable() {
         let small = CGRect(x: 10, y: -50, width: 100, height: 90)
         let p = Placement(display: "smaller", x: 30, y: -2)

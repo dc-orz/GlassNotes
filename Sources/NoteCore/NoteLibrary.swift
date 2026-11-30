@@ -24,15 +24,12 @@ public enum LibraryError: LocalizedError {
     public private(set) var notes: [Note]
     public var onChange: (() -> Void)?
     private let file: URL
-    private let lock: FileHandle
+    private let lock: LibraryLock
 
     public init(directory: URL, initial: () -> [Note] = { [] }) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         file = directory.appendingPathComponent("notes.json")
-        let descriptor = open(directory.appendingPathComponent("library.lock").path, O_CREAT | O_RDWR, 0o600)
-        guard descriptor >= 0 else { throw POSIXError(.EACCES) }
-        lock = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw LibraryError.alreadyOpen }
+        lock = try LibraryLock(at: directory.appendingPathComponent("library.lock"))
         if FileManager.default.fileExists(atPath: file.path) {
             let data = try Data(contentsOf: file)
             struct Header: Decodable { let version: Int }
@@ -41,7 +38,8 @@ public enum LibraryError: LocalizedError {
             }
             guard header.version == 1 else { throw LibraryError.unknownVersion }
             guard let doc = try? JSONDecoder().decode(Document.self, from: data),
-                Set(doc.notes.map(\.id)).count == doc.notes.count
+                Set(doc.notes.map(\.id)).count == doc.notes.count,
+                doc.notes.allSatisfy({ Self.isValidSize($0.manualSize) })
             else { throw LibraryError.invalidData }
             notes = doc.notes
         } else {
@@ -63,6 +61,23 @@ public enum LibraryError: LocalizedError {
 
     public func move(_ id: UUID, to position: Placement) throws {
         try update(id) { $0.placement = position }
+    }
+
+    public func setFontSize(_ size: NoteFontSize?, for id: UUID) throws {
+        try update(id) { $0.fontSize = size }
+    }
+
+    public func resize(_ id: UUID, to size: CGSize?, at placement: Placement) throws {
+        guard Self.isValidSize(size) else { throw LibraryError.invalidData }
+        try update(id) {
+            $0.manualSize = size
+            $0.placement = placement
+        }
+    }
+
+    private static func isValidSize(_ size: CGSize?) -> Bool {
+        guard let size else { return true }
+        return size.width.isFinite && size.height.isFinite && size.width > 0 && size.height > 0
     }
 
     @discardableResult public func complete(_ id: UUID, at date: Date = .now) throws -> Note {
@@ -107,5 +122,27 @@ public enum LibraryError: LocalizedError {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(Document(notes: notes)).write(to: url, options: .atomic)
+    }
+}
+
+/// Own the lock for exactly the lifetime of the library, including failed initialization.
+private final class LibraryLock {
+    let descriptor: Int32
+
+    init(at url: URL) throws {
+        let fd = open(url.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            let code = errno
+            close(fd)
+            if code == EWOULDBLOCK { throw LibraryError.alreadyOpen }
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
+        descriptor = fd
+    }
+
+    deinit {
+        flock(descriptor, LOCK_UN)
+        close(descriptor)
     }
 }

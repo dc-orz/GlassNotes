@@ -13,6 +13,7 @@ struct QuickCapture: View {
     @ObservedObject var shortcut: CaptureShortcut
     let updates: UpdateSession
     var cliSettings = CLILinkSettings()
+    var desktopFont = DesktopFontPreference()
     @ViewState private var archived = false
     @FocusState private var focused: Bool
     @ViewState private var hasVisibleMarkedText = false
@@ -73,6 +74,11 @@ struct QuickCapture: View {
                 Spacer()
                 Menu {
                     Button("玻璃透明度…") { detail = .glass }
+                    Picker("默认字号", selection: desktopFont.$size) {
+                        ForEach(NoteFontSize.allCases, id: \.self) { size in
+                            Text(size.label).tag(size)
+                        }
+                    }.pickerStyle(.menu)
                     Divider()
                     Button("快速记录快捷键…") { detail = .shortcut }
                     Button("命令行工具…") { detail = .cli(reminder: false) }

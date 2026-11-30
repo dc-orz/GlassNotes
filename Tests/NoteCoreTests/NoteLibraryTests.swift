@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import NoteCore
 import Testing
@@ -101,6 +102,7 @@ struct NoteLibraryTests {
         #expect(try Data(contentsOf: file) == oldData)
         #expect(library.notes.allSatisfy { $0.completedAt != nil && $0.placement == p })
         #expect(library.notes.allSatisfy { $0.updatedAt == nil })
+        #expect(library.notes.allSatisfy { $0.fontSize == nil && $0.manualSize == nil })
         try library.move(ids[1], to: Placement(display: "main", x: 0.2, y: 0.3))
         #expect(library.notes[1].updatedAt == nil)
         try library.restore(ids[0])
@@ -115,6 +117,38 @@ struct NoteLibraryTests {
         #expect(library.notes[1].completedAt != nil)
     }
 
+    @Test func noteSizingPersistsAndResetsIndependently() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let original = Note(text: "清单", placement: p)
+        let size = CGSize(width: 320, height: 480)
+        let moved = Placement(display: "main", x: 0.1, y: 0.2)
+        try autoreleasepool {
+            let library = try NoteLibrary(directory: folder) { [original] }
+            try library.setFontSize(.standard, for: original.id)
+            try library.resize(original.id, to: size, at: moved)
+            #expect(library.notes[0].updatedAt == original.updatedAt)
+            try library.edit(original.id, text: "清单\n一\n二")
+            try library.complete(original.id)
+        }
+        let library = try NoteLibrary(directory: folder)
+        try library.restore(original.id)
+        #expect(library.notes[0].fontSize == .standard)
+        #expect(library.notes[0].manualSize == size)
+        #expect(library.notes[0].placement == moved)
+        try library.setFontSize(nil, for: original.id)
+        #expect(library.notes[0].fontSize == nil && library.notes[0].manualSize == size)
+        try library.setFontSize(.large, for: original.id)
+        try library.resize(original.id, to: nil, at: p)
+        #expect(library.notes[0].fontSize == .large && library.notes[0].manualSize == nil)
+        // A failed geometry write must never publish only the new position or only the new size.
+        let file = folder.appendingPathComponent("notes.json")
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        #expect(throws: (any Error).self) { try library.resize(original.id, to: size, at: moved) }
+        #expect(library.notes[0].manualSize == nil && library.notes[0].placement == p)
+    }
+
     @Test func cannotOverwriteCorruptOrFutureFiles() throws {
         let folder = temporaryFolder()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -124,6 +158,24 @@ struct NoteLibraryTests {
             try Data(input.utf8).write(to: file)
             #expect(throws: (any Error).self) { try NoteLibrary(directory: folder) }
             #expect(try Data(contentsOf: file) == Data(input.utf8))
+        }
+    }
+
+    @Test func invalidSavedSizesLeaveTheOriginalArchiveIntact() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        do { _ = try NoteLibrary(directory: folder) { [Note(text: "归档", placement: p)] } }
+        let file = folder.appendingPathComponent("notes.json")
+        var document = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var notes = try #require(document["notes"] as? [[String: Any]])
+        for size in [[0, 0], [-1, 200]] {
+            notes[0]["manualSize"] = size
+            document["notes"] = notes
+            let data = try JSONSerialization.data(withJSONObject: document)
+            try data.write(to: file)
+            #expect(throws: LibraryError.invalidData) { try NoteLibrary(directory: folder) }
+            #expect(try Data(contentsOf: file) == data)
         }
     }
 
@@ -146,9 +198,29 @@ struct NoteLibraryTests {
 
     @Test func existingEmptyLibraryStaysEmpty() throws {
         let folder = temporaryFolder()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        do { _ = try NoteLibrary(directory: folder) }
+        try Data(#"{"version":1,"notes":[]}"#.utf8).write(to: folder.appendingPathComponent("notes.json"))
         let lib = try NoteLibrary(directory: folder) { [Note(text: "示例", placement: p)] }
         #expect(lib.notes.isEmpty)
+    }
+
+    @Test func closingLibraryReleasesLockWhileChildIsRunning() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var library: NoteLibrary? = try NoteLibrary(directory: folder)
+        var pid: pid_t = 0
+        var arguments = [strdup("/bin/sleep"), strdup("30"), nil]
+        defer { for argument in arguments { free(argument) } }
+        var environment: [UnsafeMutablePointer<CChar>?] = [nil]
+        let status = posix_spawn(&pid, "/bin/sleep", nil, nil, &arguments, &environment)
+        try #require(status == 0)
+        defer {
+            kill(pid, SIGTERM)
+            waitpid(pid, nil, 0)
+        }
+        withExtendedLifetime(library) {}
+        library = nil
+        #expect(try NoteLibrary(directory: folder).notes.isEmpty)
     }
 }

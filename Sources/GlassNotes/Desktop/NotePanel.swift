@@ -6,6 +6,8 @@ import SwiftUI
 final class NotePanel: KeyablePanel {
     private let card: CardState
     fileprivate weak var actionBounds: NSView?
+    private(set) var resizeDrag: NoteResizeDrag?
+    var didFinishResize: ((_ sizeChanged: Bool) -> Void)?
 
     init(card: CardState) {
         self.card = card
@@ -14,14 +16,37 @@ final class NotePanel: KeyablePanel {
     }
 
     func isMoveArea(at windowPoint: NSPoint) -> Bool {
-        guard !card.editing, card.note.completedAt == nil, let contentView,
+        guard !card.editing, resizeEdge(at: windowPoint) == nil, card.note.completedAt == nil, let contentView,
             contentView.bounds.contains(contentView.convert(windowPoint, from: nil)),
             let actionBounds, actionBounds.window === self
         else { return false }
         return !actionBounds.bounds.contains(actionBounds.convert(windowPoint, from: nil))
     }
 
+    func resizeEdge(at point: NSPoint) -> NoteResizeEdge? {
+        guard card.note.completedAt == nil else { return nil }
+        if let actionBounds, actionBounds.bounds.contains(actionBounds.convert(point, from: nil)) { return nil }
+        return NoteResizeEdge.allCases.first { $0.bounds(in: frame.size).contains(point) }
+    }
+
+    func cancelResize() { resizeDrag = nil }
+
     override func sendEvent(_ event: NSEvent) {
+        if let drag = resizeDrag, event.type == .leftMouseDragged || event.type == .leftMouseUp {
+            let target = drag.frame(at: convertPoint(toScreen: event.locationInWindow))
+            if frame != target { setFrame(target, display: true) }
+            if event.type == .leftMouseUp {
+                resizeDrag = nil
+                didFinishResize?(frame.size != drag.frame.size)
+            }
+            return
+        }
+        if event.type == .leftMouseDown, let edge = resizeEdge(at: event.locationInWindow), let screen {
+            resizeDrag = NoteResizeDrag(
+                edge: edge, start: convertPoint(toScreen: event.locationInWindow), frame: frame,
+                screen: screen.visibleFrame)
+            return
+        }
         if event.type == .leftMouseDown, isMoveArea(at: event.locationInWindow) {
             if !event.modifierFlags.contains(.command), DesktopGlassPreference().usesNativeGlass,
                 !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency

@@ -12,6 +12,9 @@ public enum Tokens {
         public static let action: CGFloat = 32
         public static let shortNote = CGSize(width: 256, height: 148)
         public static let longNote = CGSize(width: 336, height: 190)
+        // Leave room for the largest first line and the three note actions.
+        public static let minimumNote = CGSize(width: 176, height: 120)
+        public static let resizeEdge: CGFloat = 8, resizeCorner: CGFloat = 20, resizeStep: CGFloat = 24
         public static let menuWidth: CGFloat = 360
         public static let menuBarMark = CGSize(width: 18, height: 18)
         public static let listHeight: CGFloat = 158
@@ -29,8 +32,21 @@ public enum Tokens {
     }
 
     public enum TypeStyle {
-        public static let title = Font.system(size: 24, weight: .medium)
-        public static let ink = Font.system(size: 19, weight: .regular)
+        public struct NoteType: Sendable {
+            public let title: Font
+            public let body: Font
+
+            fileprivate init(title: CGFloat, body: CGFloat) {
+                self.title = .system(size: title, weight: .medium)
+                self.body = .system(size: body, weight: .regular)
+            }
+        }
+
+        public static let smallNote = NoteType(title: 20, body: 16)
+        public static let standardNote = NoteType(title: 24, body: 19)
+        public static let largeNote = NoteType(title: 30, body: 24)
+        public static let extraLargeNote = NoteType(title: 36, body: 29)
+        public static let ink = standardNote.body
         public static let heading = Font.headline
         public static let help = Font.caption
         public static let bodyLineSpacing: CGFloat = 3

@@ -1,5 +1,9 @@
 import Foundation
 
+public enum NoteFontSize: String, Codable, CaseIterable, Sendable {
+    case small, standard, large, extraLarge
+}
+
 public struct Placement: Codable, Equatable, Sendable {
     public var display: String
     public var x: Double
@@ -18,6 +22,8 @@ public struct Note: Identifiable, Codable, Equatable, Sendable {
     // The v1 file format requires this field. Round-trip it for compatibility with older builds.
     private let ink: String
     public var placement: Placement
+    public internal(set) var fontSize: NoteFontSize?
+    public internal(set) var manualSize: CGSize?
     public let createdAt: Date
     public internal(set) var updatedAt: Date?
     public var completedAt: Date?
