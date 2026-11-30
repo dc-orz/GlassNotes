@@ -20,16 +20,21 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func perform(_ change: () throws -> Void) -> Bool {
-        do {
-            try change()
-            return true
-        } catch {
-            let alert = NSAlert(error: error)
-            alert.messageText = "未能保存这次更改"
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
-            return false
+    func perform(allowRetry: Bool = false, _ change: () throws -> Void) -> Bool {
+        while true {
+            do {
+                try change()
+                return true
+            } catch {
+                let alert = allowRetry ? NSAlert() : NSAlert(error: error)
+                alert.messageText = "未能保存这次更改"
+                alert.informativeText = error.localizedDescription
+                if allowRetry {
+                    alert.addButton(withTitle: "重试")
+                    alert.addButton(withTitle: "取消")
+                }
+                if alert.runModal() != .alertFirstButtonReturn || !allowRetry { return false }
+            }
         }
     }
 }

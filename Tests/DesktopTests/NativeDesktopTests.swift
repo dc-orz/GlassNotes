@@ -129,7 +129,7 @@ struct NativeDesktopTests {
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["GLASSNOTES_WINDOW_TESTS"] == "1"))
-    func readingSurfaceMovesExceptForTheTwoCornerButtons() async throws {
+    func readingSurfaceRoutesMovingResizingAndActions() async throws {
         _ = NSApplication.shared
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -150,16 +150,19 @@ struct NativeDesktopTests {
         let body = CGPoint(x: Tokens.Space.inset * 2, y: size.height - Tokens.Space.inset * 2)
         let lowerLeft = CGPoint(x: Tokens.Space.small, y: Tokens.Space.small)
         let endButton = CGPoint(
-            x: size.width - Tokens.Space.tight - Tokens.Size.action / 2,
-            y: Tokens.Space.tight + Tokens.Size.action / 2)
+            x: size.width - Tokens.Size.resizeCorner - Tokens.Size.action / 2,
+            y: Tokens.Size.resizeEdge + Tokens.Size.action / 2)
         let editButton = CGPoint(x: endButton.x - Tokens.Size.action - Tokens.Space.tight, y: endButton.y)
-        for point in [body, midpoint, lowerLeft, CGPoint(x: size.width - 2, y: size.height / 2)] {
+        for point in [body, midpoint, lowerLeft] {
             #expect(panel.isMoveArea(at: point))
         }
-        #expect(!panel.isMoveArea(at: editButton))
-        #expect(!panel.isMoveArea(at: endButton))
-        // Just outside the toolbar, even the narrow margin remains draggable.
-        #expect(panel.isMoveArea(at: CGPoint(x: editButton.x - Tokens.Size.action / 2 - 1, y: endButton.y)))
+        let displayButton = CGPoint(x: editButton.x - Tokens.Size.action - Tokens.Space.tight, y: editButton.y)
+        for point in [displayButton, editButton, endButton] {
+            #expect(!panel.isMoveArea(at: point) && panel.resizeEdge(at: point) == nil)
+        }
+        #expect(panel.resizeEdge(at: CGPoint(x: size.width - 2, y: size.height / 2)) == .right)
+        #expect(panel.resizeEdge(at: CGPoint(x: size.width / 2, y: 2)) == .bottom)
+        #expect(panel.resizeEdge(at: CGPoint(x: size.width - 8, y: 8)) == .corner)
 
         let destination = DesktopLayout.frame(
             for: Placement(display: screen.displayKey, x: 0.35, y: 0.42), size: size, in: screen.visibleFrame)

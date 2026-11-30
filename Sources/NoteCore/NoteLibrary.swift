@@ -41,7 +41,8 @@ public enum LibraryError: LocalizedError {
             }
             guard header.version == 1 else { throw LibraryError.unknownVersion }
             guard let doc = try? JSONDecoder().decode(Document.self, from: data),
-                Set(doc.notes.map(\.id)).count == doc.notes.count
+                Set(doc.notes.map(\.id)).count == doc.notes.count,
+                doc.notes.allSatisfy({ Self.isValidSize($0.manualSize) })
             else { throw LibraryError.invalidData }
             notes = doc.notes
         } else {
@@ -63,6 +64,23 @@ public enum LibraryError: LocalizedError {
 
     public func move(_ id: UUID, to position: Placement) throws {
         try update(id) { $0.placement = position }
+    }
+
+    public func setFontSize(_ size: NoteFontSize?, for id: UUID) throws {
+        try update(id) { $0.fontSize = size }
+    }
+
+    public func resize(_ id: UUID, to size: CGSize?, at placement: Placement) throws {
+        guard Self.isValidSize(size) else { throw LibraryError.invalidData }
+        try update(id) {
+            $0.manualSize = size
+            $0.placement = placement
+        }
+    }
+
+    private static func isValidSize(_ size: CGSize?) -> Bool {
+        guard let size else { return true }
+        return size.width.isFinite && size.height.isFinite && size.width > 0 && size.height > 0
     }
 
     @discardableResult public func complete(_ id: UUID, at date: Date = .now) throws -> Note {

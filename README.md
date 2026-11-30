@@ -23,7 +23,9 @@ If you have a GlassNotes DMG, open it and drag **GlassNotes.app** into **Applica
 | Action | How |
 | --- | --- |
 | Capture | Click the handwritten mark in the menu bar or press **⌃⌥N**. Enter a note and press **⌘↩** to place it on the desktop. |
-| Arrange | Drag the text, edge, or open area of a note. Regular app windows sit above your notes. |
+| Arrange | Drag the text or open area of a note. Regular app windows sit above your notes. |
+| Text size | Choose **… → 默认字号** in the menu bar panel. Open **Aa → 字号** on a note to set its own size or choose **跟随全局** to follow the default again. |
+| Resize | Drag the right edge, bottom edge, or lower-right corner. **Aa → 尺寸** also offers width and height controls and **恢复自动尺寸** to size by content again. |
 | Edit | Hover over the note and click the pencil in the lower-right corner. Press **⌘↩** to save or **Esc** to cancel. |
 | Complete and restore | Click the circled checkmark. The text wipes away and the glass fades. Undo within five seconds, or restore it later from **已完成** in the menu bar panel. |
 | Permanently delete | In **已完成**, click the trash icon next to a note, then confirm **永久删除**. |
