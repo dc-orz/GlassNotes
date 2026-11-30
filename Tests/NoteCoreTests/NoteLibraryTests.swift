@@ -197,8 +197,9 @@ struct NoteLibraryTests {
 
     @Test func existingEmptyLibraryStaysEmpty() throws {
         let folder = temporaryFolder()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        do { _ = try NoteLibrary(directory: folder) }
+        try Data(#"{"version":1,"notes":[]}"#.utf8).write(to: folder.appendingPathComponent("notes.json"))
         let lib = try NoteLibrary(directory: folder) { [Note(text: "示例", placement: p)] }
         #expect(lib.notes.isEmpty)
     }
