@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import NoteCore
 import Testing
@@ -202,5 +203,24 @@ struct NoteLibraryTests {
         try Data(#"{"version":1,"notes":[]}"#.utf8).write(to: folder.appendingPathComponent("notes.json"))
         let lib = try NoteLibrary(directory: folder) { [Note(text: "示例", placement: p)] }
         #expect(lib.notes.isEmpty)
+    }
+
+    @Test func closingLibraryReleasesLockWhileChildIsRunning() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var library: NoteLibrary? = try NoteLibrary(directory: folder)
+        var pid: pid_t = 0
+        var arguments = [strdup("/bin/sleep"), strdup("30"), nil]
+        defer { for argument in arguments { free(argument) } }
+        var environment: [UnsafeMutablePointer<CChar>?] = [nil]
+        let status = posix_spawn(&pid, "/bin/sleep", nil, nil, &arguments, &environment)
+        try #require(status == 0)
+        defer {
+            kill(pid, SIGTERM)
+            waitpid(pid, nil, 0)
+        }
+        withExtendedLifetime(library) {}
+        library = nil
+        #expect(try NoteLibrary(directory: folder).notes.isEmpty)
     }
 }

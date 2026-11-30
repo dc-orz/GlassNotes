@@ -29,7 +29,9 @@ public enum LibraryError: LocalizedError {
     public init(directory: URL, initial: () -> [Note] = { [] }) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         file = directory.appendingPathComponent("notes.json")
-        let descriptor = open(directory.appendingPathComponent("library.lock").path, O_CREAT | O_RDWR, 0o600)
+        // Only the app owns this lock. A launched helper must not keep it alive after the library closes.
+        let descriptor = open(
+            directory.appendingPathComponent("library.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw POSIXError(.EACCES) }
         lock = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw LibraryError.alreadyOpen }
